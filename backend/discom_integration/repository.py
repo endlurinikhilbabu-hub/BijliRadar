@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import Any
 
+from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
 from backend.discom_integration.identity import generate_event_id
@@ -101,3 +102,43 @@ def save_discom_event(
         "action": "updated",
         "event": response.get("Attributes", {}),
     }
+
+
+def get_discom_events(
+    locality_id: str,
+    table: Any,
+    status: str | None = None,
+) -> list[dict]:
+    """
+    Retrieve DISCOM events for one locality.
+
+    Supports DynamoDB pagination and optional status filtering.
+    """
+
+    events = []
+    query_kwargs = {
+        "KeyConditionExpression": Key("locality_id").eq(locality_id),
+    }
+
+    while True:
+        response = table.query(**query_kwargs)
+
+        for event in response.get("Items", []):
+            # Defensive locality isolation.
+            if event.get("locality_id") != locality_id:
+                continue
+
+            # Apply optional status filtering.
+            if status is not None and event.get("status") != status:
+                continue
+
+            events.append(event)
+
+        last_key = response.get("LastEvaluatedKey")
+
+        if not last_key:
+            break
+
+        query_kwargs["ExclusiveStartKey"] = last_key
+
+    return events
