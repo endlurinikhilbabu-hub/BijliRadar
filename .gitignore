@@ -1,0 +1,50 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+cooldown-key.json
+dynamodb-values.json
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local
+frontend/.env.*.local
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# AWS deployment and diagnostic files
+cooldown-key.json
+dynamodb-values.json
+health-event.json
+health-response.json
+lambda-env.json
+lambda-runtime-policy.json
+lambda-trust-policy.json
+summary-event.json
+summary-response.json
+
+# Python test artifacts
+.pytest_cache/
+**/__pycache__/
+
+# Local environment configuration
+frontend/.env.local
