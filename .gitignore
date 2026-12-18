@@ -48,3 +48,7 @@ summary-response.json
 
 # Local environment configuration
 frontend/.env.local
+
+# Playwright test artifacts
+frontend/test-results/
+frontend/playwright-report/

@@ -57,6 +57,7 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(null)
+  const [dataLoadedAt, setDataLoadedAt] = useState(null)
 
   const cells = useMemo(() => {
     const summaryByCell = Object.fromEntries(
@@ -79,8 +80,6 @@ function App() {
 
   const loadReports = useCallback(async () => {
     try {
-      setError('')
-
       const [reportsResponse, summaryResponse] = await Promise.all([
         fetch(
           `${API_URL}/reports?locality_id=${encodeURIComponent(LOCALITY_ID)}`
@@ -99,6 +98,7 @@ function App() {
 
       setReports(reportsData.reports || [])
       setGridSummary(summaryData.grid_cells || [])
+      setDataLoadedAt(Date.now())
     } catch (err) {
       setError(err.message || 'Unable to connect to the backend.')
     } finally {
@@ -222,14 +222,16 @@ function App() {
       (a, b) => new Date(b).getTime() - new Date(a).getTime()
     )[0] ?? null
 
-  const latestReportAgeMinutes = latestReportTimestamp
-    ? Math.max(
-        0,
-        Math.floor(
-          (Date.now() - new Date(latestReportTimestamp).getTime()) / 60000
+  const latestReportAgeMinutes =
+    latestReportTimestamp && dataLoadedAt !== null
+      ? Math.max(
+          0,
+          Math.floor(
+            (dataLoadedAt -
+              new Date(latestReportTimestamp).getTime()) / 60000
+          )
         )
-      )
-    : null
+      : null
 
   const reportFreshness =
     latestReportAgeMinutes === null
@@ -394,9 +396,9 @@ function App() {
           />
           <StatCard
             icon={Clock3}
-            label="Forecast window"
+            label="Reporting window"
             value="2 hours"
-            detail="Short-horizon risk assessment"
+            detail="Rolling window of community reports"
             color="text-amber-400"
           />
         </section>
@@ -565,6 +567,7 @@ function App() {
                     <button
                       type="button"
                       key={cellName}
+                      data-testid={`grid-cell-${cellName}`}
                       onClick={() => setSelectedCell(cellName)}
                       title={`Select ${cellName} — ${reportCount} recent reports`}
                       aria-pressed={selectedCell === cellName}
@@ -605,7 +608,7 @@ function App() {
 
           </div>
 
-          <div className="panel p-5">
+          <div className="panel p-5" data-testid="power-risk-panel">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-white">
                 {selectedCell} — Power Risk
@@ -625,7 +628,7 @@ function App() {
                 />
 
                 <div>
-                  <p className="text-4xl font-bold text-white">
+                  <p className="text-4xl font-bold text-white" data-testid="risk-score">
                     {selectedRiskScore}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
@@ -634,7 +637,10 @@ function App() {
                 </div>
               </div>
 
-              <p className={`mt-5 font-semibold capitalize ${riskColorClass}`}>
+              <p
+                className={`mt-5 font-semibold capitalize ${riskColorClass}`}
+                data-testid="risk-level"
+              >
                 {selectedRiskLevel} risk
               </p>
 
@@ -642,7 +648,7 @@ function App() {
                 {selectedCell}
               </p>
 
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-400" data-testid="risk-confidence">
                 Evidence confidence: {selectedRiskConfidence}
               </p>
 
@@ -657,8 +663,10 @@ function App() {
               </p>
 
               <p className="mt-2 text-xs leading-5 text-slate-400">
-                Heuristic score based on community reports.
-                Not a validated outage forecast.
+                Risk score is a heuristic indicator calculated from
+                report volume, issue severity, and report freshness
+                within the rolling 2-hour window. It is not a probability
+                or a validated power-outage prediction.
               </p>
             </div>
 
