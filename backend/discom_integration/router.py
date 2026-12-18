@@ -5,7 +5,12 @@ import boto3
 from botocore.exceptions import ClientError
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from backend.discom_integration.repository import get_discom_events
+from backend.discom_integration.repository import (
+    get_discom_events,
+    save_discom_event,
+)
+from backend.discom_integration.schemas import DiscomEvent
+from backend.security.discom_auth import verify_discom_api_key
 
 router = APIRouter(
     prefix="/discom",
@@ -70,3 +75,26 @@ def list_discom_events(
         "count": len(events),
         "events": events,
     }
+
+
+@router.post("/events")
+def ingest_discom_event(
+    event: DiscomEvent,
+    _: None = Depends(verify_discom_api_key),
+    table=Depends(get_discom_table),
+):
+    """Ingest a validated event from an authorized source."""
+
+    try:
+        result = save_discom_event(
+            event=event,
+            table=table,
+        )
+
+    except ClientError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to save DISCOM event.",
+        ) from exc
+
+    return result

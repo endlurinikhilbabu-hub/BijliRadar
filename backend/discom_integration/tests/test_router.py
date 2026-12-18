@@ -186,3 +186,143 @@ def test_list_discom_events_returns_empty_result(
         "count": 0,
         "events": [],
     }
+
+
+def test_ingest_discom_event_rejects_missing_api_key(
+    client,
+    monkeypatch,
+):
+    test_client, _ = client
+    monkeypatch.delenv("DISCOM_INGESTION_API_KEY", raising=False)
+
+    response = test_client.post(
+        "/discom/events",
+        json={},
+    )
+
+    assert response.status_code == 401
+
+
+def test_ingest_discom_event_rejects_invalid_api_key(
+    client,
+    monkeypatch,
+):
+    test_client, _ = client
+    monkeypatch.setenv("DISCOM_INGESTION_API_KEY", "test-secret")
+
+    response = test_client.post(
+        "/discom/events",
+        headers={"X-API-Key": "wrong-secret"},
+        json={},
+    )
+
+    assert response.status_code == 401
+
+
+def test_ingest_discom_event_creates_event(
+    client,
+    monkeypatch,
+):
+    test_client, mock_table = client
+    monkeypatch.setenv("DISCOM_INGESTION_API_KEY", "test-secret")
+
+    expected_result = {
+        "action": "created",
+        "event": {"event_id": "test-event-1"},
+    }
+
+    def mock_save_event(event, table):
+        assert event.provider == "APSPDCL"
+        assert table is mock_table
+        return expected_result
+
+    monkeypatch.setattr(
+        discom_router,
+        "save_discom_event",
+        mock_save_event,
+    )
+
+    payload = {
+        "provider": "APSPDCL",
+        "provider_event_id": "DEMO-001",
+        "locality_id": "kadiri-central",
+        "affected_grid_cells": ["A1", "A2"],
+        "event_type": "power_outage",
+        "status": "scheduled",
+        "scheduled_start": "2026-12-20T10:00:00+05:30",
+        "scheduled_end": "2026-12-20T12:00:00+05:30",
+        "description": "Synthetic test event",
+        "source_url": None,
+    }
+
+    response = test_client.post(
+        "/discom/events",
+        headers={"X-API-Key": "test-secret"},
+        json=payload,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == expected_result
+
+
+def test_ingest_discom_event_rejects_invalid_payload(
+    client,
+    monkeypatch,
+):
+    test_client, _ = client
+    monkeypatch.setenv("DISCOM_INGESTION_API_KEY", "test-secret")
+
+    response = test_client.post(
+        "/discom/events",
+        headers={"X-API-Key": "test-secret"},
+        json={},
+    )
+
+    assert response.status_code == 422
+
+
+def test_ingest_discom_event_handles_dynamodb_error(
+    client,
+    monkeypatch,
+):
+    test_client, _ = client
+    monkeypatch.setenv("DISCOM_INGESTION_API_KEY", "test-secret")
+
+    def mock_save_event(event, table):
+        raise ClientError(
+            {
+                "Error": {
+                    "Code": "ServiceUnavailable",
+                    "Message": "Mock DynamoDB failure",
+                }
+            },
+            "PutItem",
+        )
+
+    monkeypatch.setattr(
+        discom_router,
+        "save_discom_event",
+        mock_save_event,
+    )
+
+    payload = {
+        "provider": "APSPDCL",
+        "provider_event_id": "DEMO-002",
+        "locality_id": "kadiri-central",
+        "affected_grid_cells": ["A1"],
+        "event_type": "power_outage",
+        "status": "scheduled",
+        "scheduled_start": "2026-12-20T10:00:00+05:30",
+        "scheduled_end": "2026-12-20T12:00:00+05:30",
+    }
+
+    response = test_client.post(
+        "/discom/events",
+        headers={"X-API-Key": "test-secret"},
+        json=payload,
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "Unable to save DISCOM event."
+    )
